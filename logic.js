@@ -77,56 +77,16 @@
         ", after iPhone Duo builds opened, so it might be optimized. Look for the Made for iPhone Duo badge in the App Store." };
   }
 
-  /* ---------- alternatives ----------
-     Only apps in the same primary App Store category qualify (secondary categories are too broad:
-     many apps list "Productivity" second). Within the category, apps are ranked by the keywords their
-     App Store descriptions share, weighted so rare words count more than common ones. When both
-     descriptions are known, a candidate needs at least two meaningful shared words to be suggested. */
-  const STOP = new Set(("about after again also always among another anyone anything apple apps around available back based " +
-    "because been before being best better between both bring build built can cannot change click come comes content could " +
-    "create daily data device devices different does done download each easily easy enjoy even every everyone everything " +
-    "experience features find first follow free from full give great have help here home into iphone ipad just keep know " +
-    "latest like live love made make makes many more most much need never only other over people personal plan plans " +
-    "please premium privacy policy purchase quick quickly real right same save simple simply since some start stay subscription " +
-    "support take than that their them then there these they thing things this those through time today together tools " +
-    "track used user users using want watch watchos well what when where whether which while widget widgets will with " +
-    "within without world would year years your yours terms account accounts access already period renew renews trial " +
-    "monthly annual automatically charged cancel settings store").split(" "));
-  const primaryOf = a => a.primaryGenreName || (a.genres || [])[0] || "";
-  const seedInfo = s => s.app || { trackName: s.name, primaryGenreName: s.genre, genres: [s.genre] };
-  function keywords(a) {
-    const text = ((a.trackName || "") + " " + (a.genres || []).slice(1).join(" ") + " " + (a.description || "")).toLowerCase();
-    const out = new Set();
-    for (let w of text.match(/[a-z][a-z'-]{3,}/g) || []) {
-      w = w.replace(/'s$/, "").replace(/ies$/, "y").replace(/(?<=[^s])s$/, "");
-      if (w.length > 3 && !STOP.has(w)) out.add(w);
-    }
-    return out;
-  }
+  // A seed's categories: live App Store data when the page has fetched it, else the hand-set genre.
+  const sGenres = s => (s.app && s.app.genres && s.app.genres.length ? [s.app.primaryGenreName] : [s.genre]);
 
   function alternatives(app, db, n) {
-    const primary = primaryOf(app);
-    if (!primary) return [];
+    const genres = (app.genres && app.genres.length ? app.genres : [app.primaryGenreName]).filter(Boolean);
     const own = matchSeed(app, db);
-    const pool = db.apps.filter(s => s !== own && s.status === "optimized" && s.id !== app.trackId &&
-      !seedNames(s).includes(normalize(baseName(app.trackName))) && primaryOf(seedInfo(s)) === primary);
-    if (!pool.length) return [];
-    // How rare each word is across the whole list (rarer = more telling).
-    const docs = db.apps.map(s => keywords(seedInfo(s)));
-    const df = {}; docs.forEach(d => d.forEach(w => { df[w] = (df[w] || 0) + 1; }));
-    const idf = w => Math.log((docs.length + 1) / ((df[w] || 0) + 1)) + 1;
-    const mine = keywords(app), hasText = !!app.description;
-    return pool
-      .map(s => {
-        const info = seedInfo(s), theirs = keywords(info);
-        const shared = [...mine].filter(w => theirs.has(w));
-        const score = shared.reduce((t, w) => t + idf(w), 0) - (s.region ? 0.5 : 0);
-        return { s, score, shared: shared.length, judged: hasText && !!info.description };
-      })
-      .filter(x => !x.judged || x.shared >= 2)
-      .sort((a, b) => (b.judged - a.judged) || (b.score - a.score))
-      // keep only close runners-up: a weak third pick is worse than none
-      .filter((x, i, arr) => arr[0].judged ? x.judged && x.score >= arr[0].score * 0.55 : true)
+    return db.apps
+      .filter(s => s !== own && s.id !== app.trackId && !seedNames(s).includes(normalize(baseName(app.trackName))) && s.status === "optimized" && sGenres(s).some(g => genres.includes(g)))
+      .map(s => ({ s, score: Math.min(...sGenres(s).map(g => genres.indexOf(g)).filter(i => i >= 0)) * 10 + (s.region ? 5 : 0) + (s.app ? 0 : 2) }))
+      .sort((a, b) => a.score - b.score)
       .slice(0, n || 3)
       .map(x => x.s);
   }
@@ -155,48 +115,21 @@
     return line.replace(/[>›»❯]+\s*$/, "").replace(SIZE, "").replace(/[>›»❯]+\s*$/, "").trim();
   }
 
-  // "Last Used: 11/28/26" / "Never Used" (tolerates small OCR slips like "Lasf Usecl"); not "Offload Unused Apps"
-  const USED = /\b(?:l[a-z]{2,3}|n[a-z]{3,4})\s*u[s5][a-z]{1,2}\b/i;
-  const isUsed = l => USED.test(l) && !/unused/i.test(l);
-
-  function isNameLike(line) {
-    if (line.length < 2 || isUsed(line)) return false;
-    if (/iphone storage/i.test(line) || /^[<‹]/.test(line)) return false;
-    if (/\bGB\b.*\bused\b/i.test(line) || /^\d{1,2}:\d{2}/.test(line)) return false;
-    if (/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/.test(line)) return false;
-    if (HEADERS.has(normalize(line))) return false;
-    const letters = (line.match(/\p{L}/gu) || []).length;
-    return letters >= 2 && letters / line.length >= 0.5;
-  }
-
-  // Strip OCR debris at the edges: stray icon glyphs ("N Netflix" is rare, but "@ Spotify", "| Bear" are common)
-  function tidy(line) {
-    return cleanLine(line).replace(/^[^\p{L}\p{N}(]+/u, "").replace(/[^\p{L}\p{N})!+'’.]+$/u, "").replace(/\s{2,}/g, " ").trim();
-  }
-
-  /* Turn OCR text from Settings > General > iPhone Storage screenshots into app names.
-     Each app row reads: name, size, then "Last Used: date" (size may come before or after).
-     When those anchors are found, only the line nearest above each one is kept, which drops
-     the storage summary, Recommendations text and icon debris. Otherwise, fall back to filtering. */
+  /* Turn OCR text from Settings > General > iPhone Storage screenshots into app names. */
   function parseOcrText(text) {
-    const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const out = [], seen = new Set();
-    const add = name => { const k = normalize(name); if (k && !seen.has(k)) { seen.add(k); out.push(name); } };
-    const anchors = lines.map((l, i) => isUsed(l) ? i : -1).filter(i => i >= 0);
-    if (anchors.length >= 2) {
-      const taken = new Set();
-      for (const i of anchors) {
-        for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
-          if (taken.has(j) || isUsed(lines[j])) break;
-          const name = tidy(lines[j]);
-          if (isNameLike(name)) { taken.add(j); add(name); break; }
-        }
-      }
-      return out;
-    }
-    for (const raw of lines) {
-      const name = tidy(raw);
-      if (isNameLike(name) && !/unused|automatically|storage|documents/i.test(name)) add(name);
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      const line = cleanLine(raw.trim());
+      if (line.length < 2) continue;
+      if (/(last|never)\s+used/i.test(line) || /iphone storage/i.test(line) || /^[<‹]/.test(line)) continue;
+      if (/\bGB\b.*\bused\b/i.test(line) || /^\d{1,2}:\d{2}/.test(line)) continue;
+      if (/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/.test(line)) continue;
+      if (HEADERS.has(normalize(line))) continue;
+      const letters = (line.match(/\p{L}/gu) || []).length;
+      if (letters < 2 || letters / line.length < 0.5) continue;
+      const key = normalize(line);
+      if (!key || seen.has(key)) continue;
+      seen.add(key); out.push(line);
     }
     return out;
   }
