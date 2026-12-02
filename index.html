@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
-<title>Duo Ready — iPhone Duo-optimized App Checker</title>
-<meta name="description" content="Check which of your iOS apps are Made for iPhone Duo, and find optimized alternatives.">
+<title>Duo Ready — iPhone Duo app checker</title>
+<meta name="description" content="Check which of your iPhone apps are Made for iPhone Duo, and find optimized alternatives.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
 <style>
@@ -64,7 +64,7 @@ textarea:focus,input:focus,select:focus{outline:0;border-color:var(--blue);box-s
 .btn{font:inherit;font-size:15px;font-weight:600;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:var(--glass2);color:var(--ink);cursor:pointer;transition:transform .15s,filter .2s}
 .btn:active{transform:scale(.97)}
 .btn.go{background:var(--blue);color:#fff;border-color:transparent;padding:0 26px;box-shadow:0 8px 20px -8px var(--blue)}
-.btn.go:hover{filter:brightness(1.08)}.btn.go.stop{background:var(--red);box-shadow:0 8px 20px -8px var(--red)}.btn:disabled{opacity:.5;cursor:default;transform:none}
+.btn.go:hover{filter:brightness(1.08)}.btn:disabled{opacity:.5;cursor:default;transform:none}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .sugg{list-style:none;margin:0;padding:4px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--glass2)}
 .sugg:empty{display:none}.sugg li{display:flex;gap:12px;align-items:center;padding:8px 10px;cursor:pointer;min-height:52px;border-radius:12px}
@@ -91,20 +91,7 @@ background:conic-gradient(var(--c) calc(var(--p)*1%),var(--track) 0);transition:
 .sec{padding:clamp(32px,5vw,64px) 0}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
 .card{border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:12px}
-.card{position:relative}.card .top2{display:flex;gap:14px;align-items:center;padding-right:30px}
-/* remove button: muted until the card is hovered, then live and red */
-.rm{position:absolute;top:12px;right:12px;width:30px;height:30px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;
-background:var(--track);color:var(--mute);filter:grayscale(1);opacity:.5;transition:opacity .2s,filter .2s,background .2s,color .2s,transform .15s}
-.card:hover .rm,.card:focus-within .rm{opacity:1;filter:none;color:var(--red);background:color-mix(in srgb,var(--red) 13%,transparent)}
-.card:hover .rm:hover,.rm:focus-visible{background:var(--red);color:#fff}.rm:active{transform:scale(.92)}
-@media(hover:none){.rm{opacity:1;filter:none;color:var(--red);background:color-mix(in srgb,var(--red) 13%,transparent)}}
-/* confirm dialog */
-dialog#confirmDel{border:1px solid var(--edge);border-radius:24px;padding:24px;width:min(92vw,380px);color:var(--ink);background:var(--glass2);
--webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6);box-shadow:0 24px 64px -16px rgba(0,0,0,.45)}
-dialog#confirmDel::backdrop{background:rgba(10,12,18,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
-dialog#confirmDel[open]{animation:pop .18s ease-out}@keyframes pop{from{transform:scale(.96);opacity:0}}
-dialog#confirmDel h3{margin:0 0 6px;font-size:19px;letter-spacing:-.01em}dialog#confirmDel p{margin:0 0 20px;color:var(--mute);font-size:15px}
-dialog#confirmDel .row{justify-content:flex-end}.btn.danger{background:var(--red);color:#fff;border-color:transparent}.card h3{margin:0;font-size:17px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
+.card .top2{display:flex;gap:14px;align-items:center}.card h3{margin:0;font-size:17px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
 .card h3 a{text-decoration:none}.card h3 a:hover{text-decoration:underline}
 .card .dev{color:var(--mute);font-size:13px}.card p{margin:0;font-size:15px;color:light-dark(#2c313c,#c9ced8)}
 .pill{--c:var(--mute);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
@@ -141,7 +128,7 @@ footer{color:var(--mute);font-size:13px;padding:24px 0 48px}
 
 <main>
 <header class="hero wrap">
-  <h1>Are your iOS Apps optimized for the Duo?</h1>
+  <h1>Is your iPhone ready for the Duo?</h1>
   <p class="lede">See which of your apps are Made for iPhone Duo, which will run letterboxed, and what to switch to.</p>
 </header>
 
@@ -215,13 +202,6 @@ footer{color:var(--mute);font-size:13px;padding:24px 0 48px}
   <div class="list" id="list"></div>
 </section>
 </main>
-<dialog id="confirmDel" aria-labelledby="delTitle">
-  <form method="dialog">
-    <h3 id="delTitle">Remove <span id="delName"></span>?</h3>
-    <p>It will be taken off your list. You can add it again any time.</p>
-    <div class="row"><button class="btn" id="delCancel" value="cancel">Cancel</button><button class="btn danger" value="remove">Remove</button></div>
-  </form>
-</dialog>
 <footer class="wrap">Not affiliated with Apple. App data comes from Apple's public App Store search, which allows about 20 lookups a minute, so long lists take a few minutes. Results are saved in this browser.</footer>
 
 <script src="duo-db.js"></script>
