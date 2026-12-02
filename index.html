@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
+<title>Duo Ready — iPhone Duo app checker</title>
+<meta name="description" content="Check which of your iPhone apps are Made for iPhone Duo, and find optimized alternatives.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a polished consumer utility that feels native to iOS.
+   IDEA: frosted glass over a soft light field, like the Duo's own system UI; the input card opens like the fold.
+   PICTURE: the working checker, with a progress ring giving the verdict at a glance.
+   COLOUR and TYPE: neutral ground, sky and mint light behind glass, system-like status colours; Inter.
+   LAYOUT: compact top bar, centred hero, the fold card, results grid, the list. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f5f8,#0b0d12);--ink:light-dark(#0d0f14,#f2f4f8);--mute:light-dark(#5f6573,#9aa1b0);
+--glass:light-dark(rgba(255,255,255,.66),rgba(28,31,40,.6));--glass2:light-dark(rgba(255,255,255,.85),rgba(38,42,54,.72));
+--edge:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.08));--line:light-dark(rgba(13,15,20,.09),rgba(255,255,255,.09));
+--track:light-dark(rgba(13,15,20,.06),rgba(255,255,255,.07));
+--shadow:light-dark(0 1px 2px rgba(16,24,40,.05),0 1px 2px rgba(0,0,0,.4)),light-dark(0 12px 40px -12px rgba(16,24,40,.18),0 16px 48px -16px rgba(0,0,0,.7));
+--blue:light-dark(#0a6cff,#3d8bff);--green:light-dark(#18a34a,#30d158);--amber:light-dark(#c27400,#ffb340);--red:light-dark(#e5302a,#ff5a52);--violet:light-dark(#6b5cff,#8e84ff);
+--r:22px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;font-feature-settings:"cv11","ss01";overflow-x:clip;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:-20vh -10vw auto;height:110vh;z-index:-1;pointer-events:none;
+background:radial-gradient(40vw 34vh at 18% 18%,light-dark(rgba(90,200,250,.45),rgba(30,110,200,.35)),transparent 70%),
+radial-gradient(38vw 32vh at 82% 12%,light-dark(rgba(120,230,190,.42),rgba(20,140,120,.28)),transparent 70%),
+radial-gradient(44vw 30vh at 60% 60%,light-dark(rgba(255,190,150,.35),rgba(120,70,160,.22)),transparent 70%);filter:blur(10px)}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6);border:1px solid var(--edge);box-shadow:var(--shadow)}
+/* top bar */
+.top{position:sticky;top:0;z-index:5;padding:10px 0;-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);background:light-dark(rgba(244,245,248,.7),rgba(11,13,18,.65));border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em;text-decoration:none}
+.badge{font-size:13px;color:var(--mute);background:var(--track);padding:5px 10px;border-radius:999px;white-space:nowrap}
+/* hero */
+.hero{text-align:center;padding:clamp(40px,7vw,84px) 0 clamp(24px,4vw,40px)}
+h1{font-size:clamp(34px,5.6vw,52px);line-height:1.05;margin:0 auto;font-weight:700;letter-spacing:-.035em;max-width:16ch;text-wrap:balance}
+.lede{color:var(--mute);max-width:56ch;margin:14px auto 0;font-size:17px;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;margin:0;font-weight:700;letter-spacing:-.02em}
+/* fold */
+.fold{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);border-radius:30px;overflow:hidden;position:relative}
+.fold::after{content:"";position:absolute;top:18px;bottom:18px;left:53.5%;width:1px;background:linear-gradient(var(--line),light-dark(rgba(13,15,20,.16),rgba(255,255,255,.16)),var(--line))}
+.pane{padding:clamp(20px,3vw,32px);display:flex;flex-direction:column;gap:14px}
+.pane.out{background:light-dark(rgba(255,255,255,.35),rgba(255,255,255,.02))}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--track);padding:4px;border-radius:14px;gap:4px}
+.tab{font:inherit;font-size:15px;font-weight:600;min-height:40px;border:0;background:transparent;color:var(--mute);border-radius:10px;cursor:pointer;transition:background .2s,color .2s}
+.tab[aria-selected=true]{background:var(--glass2);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.panel[hidden]{display:none}.panel{display:flex;flex-direction:column;gap:10px}
+textarea,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--glass2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;width:100%;transition:border-color .2s,box-shadow .2s}
+textarea{min-height:180px;resize:vertical}
+textarea:focus,input:focus,select:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 4px light-dark(rgba(10,108,255,.15),rgba(61,139,255,.25))}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.drop{border:1.5px dashed light-dark(rgba(13,15,20,.22),rgba(255,255,255,.2));border-radius:18px;padding:28px 20px;text-align:center;cursor:pointer;background:var(--glass2);display:grid;gap:6px;justify-items:center;transition:border-color .2s,background .2s}
+.drop:hover,.drop.over{border-color:var(--blue);background:light-dark(rgba(10,108,255,.06),rgba(61,139,255,.1))}
+.drop svg{color:var(--blue)}.drop b{font-size:17px;font-weight:600}
+.hint{color:var(--mute);font-size:14px;margin:0}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:var(--glass2);color:var(--ink);cursor:pointer;transition:transform .15s,filter .2s}
+.btn:active{transform:scale(.97)}
+.btn.go{background:var(--blue);color:#fff;border-color:transparent;padding:0 26px;box-shadow:0 8px 20px -8px var(--blue)}
+.btn.go:hover{filter:brightness(1.08)}.btn:disabled{opacity:.5;cursor:default;transform:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sugg{list-style:none;margin:0;padding:4px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--glass2)}
+.sugg:empty{display:none}.sugg li{display:flex;gap:12px;align-items:center;padding:8px 10px;cursor:pointer;min-height:52px;border-radius:12px}
+.sugg li:hover,.sugg li:focus{background:var(--track);outline:0}
+.sugg img,.card img{border-radius:23%;flex:none;background:var(--track);box-shadow:0 0 0 1px var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 5px 5px 12px;border-radius:999px;background:var(--glass2);border:1px solid var(--line);font-size:14px;font-weight:500}
+.chip button{border:0;background:var(--track);color:var(--ink);border-radius:50%;width:26px;height:26px;cursor:pointer;font-size:14px}
+/* verdict */
+#verdict{display:flex;align-items:center;gap:18px;--p:0}
+.ring{--c:var(--green);width:124px;height:124px;flex:none;border-radius:50%;display:grid;place-items:center;
+background:conic-gradient(var(--c) calc(var(--p)*1%),var(--track) 0);transition:--p .6s;position:relative}
+.ring::before{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--bg)}
+.ring span{position:relative;font-size:30px;font-weight:700;letter-spacing:-.03em}
+#verdict p{margin:0}
+.tally{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{--c:var(--mute);background:var(--glass2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;cursor:pointer;text-align:left;font:inherit;font-size:14px;color:var(--mute);display:grid;gap:2px;transition:transform .15s,box-shadow .2s}
+.tile:hover{transform:translateY(-1px)}
+.tile b{font-size:26px;line-height:1.1;color:var(--ink);display:flex;align-items:center;gap:8px}
+.tile b::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
+.tile[aria-pressed=true]{box-shadow:0 0 0 2px var(--c)}
+.tile[data-f^=optimized]{--c:var(--green)}.tile[data-f=not]{--c:var(--red)}.tile[data-f=unknown]{--c:var(--amber)}.tile[data-f=coming]{--c:var(--blue)}
+.bar{height:6px;background:var(--track);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),light-dark(#38c8f0,#5ad8ff));border-radius:6px;transition:width .3s}
+/* results */
+.sec{padding:clamp(32px,5vw,64px) 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
+.card{border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:12px}
+.card .top2{display:flex;gap:14px;align-items:center}.card h3{margin:0;font-size:17px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
+.card h3 a{text-decoration:none}.card h3 a:hover{text-decoration:underline}
+.card .dev{color:var(--mute);font-size:13px}.card p{margin:0;font-size:15px;color:light-dark(#2c313c,#c9ced8)}
+.pill{--c:var(--mute);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.s-optimized{--c:var(--green)}.s-apple{--c:var(--violet)}.s-coming{--c:var(--blue)}.s-unknown{--c:var(--amber)}.s-not,.s-missing{--c:var(--red)}
+.alts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--mute);padding-top:12px;border-top:1px solid var(--line)}
+.alt{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font:inherit;font-size:14px;font-weight:500;padding:5px 12px 5px 6px;min-height:34px;border-radius:999px;border:1px solid var(--line);background:var(--glass2);color:var(--blue);cursor:pointer}
+.alt img{border-radius:6px;flex:none}button.alt{padding-left:12px}
+.alt:hover{background:light-dark(rgba(10,108,255,.08),rgba(61,139,255,.14))}
+.mark{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.mark button{font:inherit;font-size:13px;font-weight:500;min-height:32px;padding:0 14px;border-radius:999px;border:0;background:var(--track);color:var(--ink);cursor:pointer}
+.mark button:hover{background:light-dark(rgba(13,15,20,.1),rgba(255,255,255,.13))}
+.note{font-size:13px;color:var(--mute)}
+.empty{color:var(--mute);border:1.5px dashed var(--line);border-radius:var(--r);padding:28px;text-align:center}
+/* how + list */
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-top:18px}
+.how div{border-radius:var(--r);padding:18px}.how b{display:flex;gap:8px;align-items:center}.how p{margin:6px 0 0;color:var(--mute);font-size:15px}
+.list{columns:3 260px;column-gap:16px;margin-top:18px}.list section{break-inside:avoid;margin-bottom:16px;border-radius:var(--r);padding:14px 16px}
+.list h3{font-size:13px;margin:0 0 6px;color:var(--mute);font-weight:600}
+.list ul{list-style:none;margin:0;padding:0;font-size:15px}.list li{padding:6px 0;display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}.list .nm{display:flex;align-items:center;gap:8px}.list .nm img{border-radius:6px;flex:none}.list .nm a{text-decoration:none}.list .nm a:hover{text-decoration:underline}
+.list small{color:var(--mute);font-size:12px;white-space:nowrap}
+footer{color:var(--mute);font-size:13px;padding:24px 0 48px}
+@media(max-width:780px){.fold{grid-template-columns:minmax(0,1fr)}.fold::after{display:none}.pane.out{border-top:1px solid var(--line)}
+#verdict{gap:14px}.ring{width:96px;height:96px}.ring span{font-size:24px}.ring::before{inset:9px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#f4f5f8;--ink:#0d0f14;--mute:#5f6573;--glass:rgba(255,255,255,.7);--glass2:rgba(255,255,255,.88);--edge:rgba(255,255,255,.9);--line:rgba(13,15,20,.09);--track:rgba(13,15,20,.06);--shadow:0 12px 40px -12px rgba(16,24,40,.18);--blue:#0a6cff;--green:#18a34a;--amber:#c27400;--red:#e5302a;--violet:#6b5cff}}
+</style>
+</head>
+<body>
+<nav class="top"><div class="wrap">
+  <a class="brand" href="#"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38c8f0"/><stop offset="1" stop-color="#0a6cff"/></linearGradient></defs><rect x="2" y="3" width="11" height="22" rx="3.5" fill="url(#g)" opacity=".55"/><rect x="15" y="3" width="11" height="22" rx="3.5" fill="url(#g)"/></svg>Duo Ready</a>
+  <span class="badge" id="badge">List updated</span>
+</div></nav>
+
+<main>
+<header class="hero wrap">
+  <h1>Is your iPhone ready for the Duo?</h1>
+  <p class="lede">See which of your apps are Made for iPhone Duo, which will run letterboxed, and what to switch to.</p>
+</header>
+
+<section class="wrap"><div class="fold glass">
+  <div class="pane">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="t-shots" aria-selected="true" aria-controls="p-shots">Screenshots</button>
+      <button class="tab" role="tab" id="t-paste" aria-selected="false" aria-controls="p-paste">Paste list</button>
+      <button class="tab" role="tab" id="t-search" aria-selected="false" aria-controls="p-search">Search</button>
+    </div>
+    <div class="panel" id="p-shots" role="tabpanel">
+      <label class="drop" id="drop">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.8"/><path d="m21 15-4.5-4.5L6 21"/></svg>
+        <b>Add screenshots of your app list</b>
+        <span class="hint">Settings › General › iPhone Storage. Scroll and screenshot until every app is covered.</span>
+        <input type="file" id="files" accept="image/*" multiple hidden></label>
+      <p class="hint" id="ocrStatus">Screenshots are read on this device. Nothing is uploaded.</p>
+      <div class="bar" id="ocrBar" hidden><i></i></div>
+    </div>
+    <div class="panel" id="p-paste" role="tabpanel" hidden>
+      <label for="paste" class="hint">One app name per line. Names read from screenshots land here for you to check.</label>
+      <textarea id="paste" placeholder="Netflix&#10;Slack&#10;AnkiMobile Flashcards"></textarea>
+      <div class="row"><button class="btn" id="sample">Try a sample list</button></div>
+    </div>
+    <div class="panel" id="p-search" role="tabpanel" hidden>
+      <label for="q" class="hint">Type an app name and pick it from the App Store.</label>
+      <input id="q" type="search" autocomplete="off" placeholder="Search the App Store">
+      <ul class="sugg" id="sugg"></ul>
+      <div class="chips" id="picked"></div>
+    </div>
+    <div class="row" style="margin-top:auto;padding-top:4px">
+      <button class="btn go" id="run">Check apps</button>
+      <label class="hint" style="display:flex;gap:8px;align-items:center">Store
+        <select id="country" style="width:auto;padding:9px 12px;border-radius:12px">
+          <option value="us">US</option><option value="ca">Canada</option><option value="gb">UK</option>
+          <option value="au">Australia</option><option value="mx">Mexico</option><option value="jp">Japan</option></select></label>
+    </div>
+  </div>
+  <div class="pane out" aria-live="polite">
+    <div id="verdict">
+      <div class="ring" id="ring"><span id="pct">—</span></div>
+      <p class="hint" id="pctLabel">of your apps are ready for the Duo's inner display. Add your apps to find out.</p>
+    </div>
+    <div class="bar" id="runBar" hidden><i></i></div>
+    <p class="hint" id="runStatus"></p>
+    <div class="tally" id="tally"></div>
+  </div>
+</div></section>
+
+<section class="sec wrap" id="results" hidden>
+  <div class="row" style="justify-content:space-between;margin-bottom:18px">
+    <h2 id="resTitle">Your apps</h2>
+    <div class="row"><button class="btn" id="copyRes">Copy results</button><button class="btn" id="copyRep" hidden>Copy my reports</button></div>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section class="sec wrap">
+  <h2>How it decides</h2>
+  <div class="how">
+    <div class="glass"><b><span class="pill s-optimized">Made for iPhone Duo</span></b><p>The app is on the curated list below, built from Apple's launch announcement and the App Store editors' “Great Apps on iPhone Duo” story. Apple doesn't publish the badge in any public data, so the list is kept by hand.</p></div>
+    <div class="glass"><b><span class="pill s-not">Not optimized</span></b><p>Not updated since Oct 15, 2026, when the App Store started accepting builds made with the iOS 27.1 SDK. Without that SDK, an app can't be optimized.</p></div>
+    <div class="glass"><b><span class="pill s-unknown">Check App Store</span></b><p>Updated after that date, so it might be optimized. Look for the badge on its App Store page, then mark it here.</p></div>
+    <div class="glass"><b><span class="pill s-coming">Alternatives</span></b><p>Optimized apps from the list in the same App Store category. The list is still small, so some categories have none yet.</p></div>
+  </div>
+</section>
+
+<section class="sec wrap" style="padding-top:0">
+  <h2>The Made for iPhone Duo list</h2>
+  <p class="hint" style="margin-top:8px" id="listMeta"></p>
+  <div class="list" id="list"></div>
+</section>
+</main>
+<footer class="wrap">Not affiliated with Apple. App data comes from Apple's public App Store search, which allows about 20 lookups a minute, so long lists take a few minutes. Results are saved in this browser.</footer>
+
+<script src="duo-db.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
