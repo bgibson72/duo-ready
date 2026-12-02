@@ -4,6 +4,9 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let running = false, stopReq = false;
+  // A wait that ends early when the user presses Stop.
+  async function nap(ms) { const end = Date.now() + ms; while (Date.now() < end && !stopReq) await sleep(Math.min(200, end - Date.now())); }
   const LABEL = { optimized: "Made for iPhone Duo", apple: "Apple app", coming: "Coming soon", unknown: "Check App Store", not: "Not optimized", missing: "Not found" };
   const TESSERACT = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
 
@@ -33,26 +36,33 @@
   let liveCalls = 0;
   async function search(term, limit, onWait) {
     const country = $("country").value;
-    const key = "s:" + country + ":" + limit + ":" + L.normalize(term);
+    const key = "s2:" + country + ":" + limit + ":" + L.normalize(term);
     const hit = store.get(key);
     if (hit && Date.now() - hit.t < 3 * 864e5) return hit.r;
-    if (liveCalls >= 15) await sleep(3100); // stay under ~20 lookups a minute
+    if (liveCalls >= 15) await nap(3100); // stay under ~20 lookups a minute
+    if (stopReq) throw new Error("stopped");
     liveCalls++;
     const url = "https://itunes.apple.com/search?entity=software&media=software&country=" + country +
       "&limit=" + limit + "&term=" + encodeURIComponent(term);
     let data;
     try { data = await jsonp(url); }
-    catch (e) { if (onWait) onWait(); await sleep(30000); data = await jsonp(url); }
+    catch (e) {
+      if (onWait) onWait();
+      await nap(30000);
+      if (stopReq) throw new Error("stopped");
+      data = await jsonp(url);
+    }
     const r = (data.results || []).map(slim);
     store.set(key, { t: Date.now(), r });
     return r;
   }
   const slim = a => ({ trackId: a.trackId, trackName: a.trackName, artistName: a.artistName, artworkUrl100: a.artworkUrl100,
-    trackViewUrl: a.trackViewUrl, primaryGenreName: a.primaryGenreName, genres: a.genres, currentVersionReleaseDate: a.currentVersionReleaseDate });
+    trackViewUrl: a.trackViewUrl, primaryGenreName: a.primaryGenreName, genres: a.genres, currentVersionReleaseDate: a.currentVersionReleaseDate,
+    description: (a.description || "").slice(0, 1200) });
 
   /* ---------- live App Store details for listed apps (icons, links, categories) ---------- */
   async function enrich() {
-    const country = $("country").value, key = "e:" + country;
+    const country = $("country").value, key = "e2:" + country;
     let cache = store.get(key);
     if (!cache || Date.now() - cache.t > 7 * 864e5) {
       const ids = DB.apps.filter(x => x.id).map(x => x.id), a = {};
@@ -83,6 +93,39 @@
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
   }
+  /* Make screenshots easier to read: dark mode becomes dark-on-light, coloured areas
+     (app icons, the storage bar, blue links) are blanked, and contrast is stretched. */
+  async function cleanImage(file) {
+    const bmp = await createImageBitmap(file);
+    const scale = bmp.width < 900 ? 2 : 1;
+    const c = document.createElement("canvas");
+    c.width = bmp.width * scale; c.height = bmp.height * scale;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data, n = d.length / 4;
+    const g = new Float32Array(n);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    const dark = sum / n < 128;
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < n; i++) {
+      const r = d[i * 4], gr = d[i * 4 + 1], b = d[i * 4 + 2];
+      const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
+      const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
+      let v = dark ? 1 - lum : lum;
+      if (mx > 0 && (mx - mn) / mx > 0.3) v = 1;
+      g[i] = v; hist[Math.round(v * 255)]++;
+    }
+    const pct = p => { let acc = 0; for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= n * p) return k / 255; } return 1; };
+    const lo = pct(0.01), hi = Math.max(pct(0.99), lo + 0.01);
+    for (let i = 0; i < n; i++) {
+      const v = Math.round(Math.min(1, Math.max(0, (g[i] - lo) / (hi - lo))) * 255);
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }
+
   async function readShots(files) {
     files = [...files].filter(f => f.type.startsWith("image/"));
     if (!files.length) return;
@@ -91,17 +134,24 @@
     const setBar = p => { bar.firstElementChild.style.width = Math.round(((i + p) / files.length) * 100) + "%"; };
     try {
       if (!window.Tesseract) { status.textContent = "Loading the text reader (about 4 MB, first time only)…"; await loadScript(TESSERACT); }
-      if (!worker) worker = await Tesseract.createWorker("eng", 1, { logger: m => { if (m.status === "recognizing text") setBar(m.progress); } });
+      if (!worker) {
+        worker = await Tesseract.createWorker("eng", 1, { logger: m => { if (m.status === "recognizing text") setBar(m.progress); } });
+        await worker.setParameters({ tessedit_pageseg_mode: "11" }); // sparse text: rows of short labels
+      }
       const names = [];
       for (i = 0; i < files.length; i++) {
         status.textContent = "Reading screenshot " + (i + 1) + " of " + files.length + "…";
-        const { data } = await worker.recognize(files[i]);
+        const { data } = await worker.recognize(await cleanImage(files[i]));
         names.push(...L.parseOcrText(data.text));
       }
       setBar(0);
+      const before = L.parsePasted($("paste").value).length;
       const merged = L.parsePasted($("paste").value + "\n" + names.join("\n"));
       $("paste").value = merged.join("\n");
-      status.textContent = "Found " + names.length + " app names. Check them in “Paste a list”, then press Check apps.";
+      const added = merged.length - before;
+      status.textContent = added
+        ? "Found " + added + " app name" + (added === 1 ? "" : "s") + ". Check them in “Paste a list” (fix any odd spellings), then press Check apps."
+        : "Couldn't find any new app names. Make sure the screenshots show Settings › General › iPhone Storage.";
       showTab("paste");
     } catch (e) {
       status.textContent = "Couldn't read the screenshots (" + e.message + "). You can type or paste the names instead.";
@@ -149,26 +199,35 @@
 
   /* ---------- run the check ---------- */
   $("run").addEventListener("click", async () => {
+    const btn = $("run");
+    if (running) { stopReq = true; btn.textContent = "Stopping…"; btn.disabled = true; return; }
     const names = L.parsePasted($("paste").value);
     const total = names.length + picked.length;
     if (!total) { $("runStatus").textContent = "Add some apps first: screenshots, a pasted list, or search."; return; }
-    const btn = $("run"); btn.disabled = true;
+    running = true; stopReq = false;
+    btn.textContent = "Stop"; btn.classList.add("stop");
     const bar = $("runBar"); bar.hidden = false;
     results = picked.map(a => ({ query: a.trackName, app: a, confident: true }));
     filter = null; render();
-    for (let i = 0; i < names.length; i++) {
+    let i = 0;
+    for (; i < names.length && !stopReq; i++) {
       $("runStatus").textContent = "Looking up " + (i + 1) + " of " + names.length + ": " + names[i];
       bar.firstElementChild.style.width = Math.round(((i + 1) / names.length) * 100) + "%";
       let best = null;
       try { best = L.pickBest(names[i], await search(names[i], 5, () => { $("runStatus").textContent = "Apple's lookup limit reached. Pausing 30 seconds…"; })); }
-      catch (e) { /* counted as not found */ }
+      catch (e) { if (stopReq) break; /* otherwise counted as not found */ }
       if (best && results.some(r => r.app && r.app.trackId === best.app.trackId)) continue;
       results.push(best ? { query: names[i], app: best.app, confident: best.confident } : { query: names[i], app: null });
       render();
     }
     store.set("results", results);
-    btn.disabled = false; bar.hidden = true;
-    $("runStatus").textContent = "Checked " + results.length + " apps against the list updated " + L.fmtDate(DB.updated) + ".";
+    const stopped = stopReq;
+    running = false; stopReq = false;
+    btn.disabled = false; btn.textContent = "Check apps"; btn.classList.remove("stop"); bar.hidden = true;
+    $("runStatus").textContent = stopped
+      ? "Stopped after " + i + " of " + names.length + " names. Results so far are below; press Check apps to start over."
+      : "Checked " + results.length + " apps against the list updated " + L.fmtDate(DB.updated) + ".";
+    if (stopped) return;
     $("results").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
 
@@ -198,17 +257,24 @@
     $("copyRep").hidden = !Object.keys(overrides).length;
   }
 
+  const keyOf = r => r.app ? "a" + r.app.trackId : "q" + L.normalize(r.query);
+  const X_ICON = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  function removeBtn(r) {
+    const name = r.app ? r.app.trackName : r.query;
+    return '<button class="rm" data-del="' + esc(keyOf(r)) + '" aria-label="Remove ' + esc(name) + ' from your apps" title="Remove from list">' + X_ICON + "</button>";
+  }
+
   function card({ r, c }) {
-    if (!r.app) return '<article class="card glass"><div class="top2"><h3>' + esc(r.query) + '</h3></div><div><span class="pill s-missing">Not found</span></div><p>' + esc(c.reason) + "</p></article>";
+    if (!r.app) return '<article class="card glass">' + removeBtn(r) + '<div class="top2"><h3>' + esc(r.query) + '</h3></div><div><span class="pill s-missing">Not found</span></div><p>' + esc(c.reason) + "</p></article>";
     const a = r.app;
-    let h = '<article class="card glass"><div class="top2"><img src="' + esc(a.artworkUrl100) + '" width="56" height="56" alt="" loading="lazy"><div><h3><a href="' +
+    let h = '<article class="card glass">' + removeBtn(r) + '<div class="top2"><img src="' + esc(a.artworkUrl100) + '" width="56" height="56" alt="" loading="lazy"><div><h3><a href="' +
       esc(a.trackViewUrl) + '" target="_blank" rel="noopener">' + esc(a.trackName) + '</a></h3><div class="dev">' + esc(a.artistName) + " · " + esc(a.primaryGenreName) +
       '</div></div></div><div><span class="pill s-' + c.status + '">' + LABEL[c.status] + "</span></div><p>" + esc(c.reason) + "</p>";
     if (!r.confident) h += '<p class="note">Closest App Store match for “' + esc(r.query) + "”.</p>";
     if (["not", "unknown", "coming"].includes(c.status)) {
       const alts = L.alternatives(a, DB, 3);
       h += alts.length ? '<div class="alts"><span>Try instead:</span>' + alts.map(altHtml).join("") + "</div>"
-        : '<p class="note">No optimized ' + esc(a.primaryGenreName) + " apps on the list yet.</p>";
+        : '<p class="note">No close match among the optimized ' + esc(a.primaryGenreName) + " apps on the list yet.</p>";
     }
     if (c.source === "you") h += '<div class="mark"><button data-undo="' + a.trackId + '">Undo my mark</button></div>';
     else if (["not", "unknown"].includes(c.status)) h += '<div class="mark"><span class="note">On your Duo, is it optimized?</span><button data-mark="optimized" data-id="' + a.trackId +
@@ -223,7 +289,44 @@
   }
 
   $("tally").addEventListener("click", e => { const t = e.target.closest("[data-f]"); if (!t) return; filter = filter === t.dataset.f ? null : t.dataset.f; render(); });
+  /* ---------- removing an app from the list ---------- */
+  let pendingDel = null;
+  const dlg = $("confirmDel");
+  function askRemove(key) {
+    const r = results.find(x => keyOf(x) === key);
+    if (!r) return;
+    const name = r.app ? r.app.trackName : r.query;
+    if (!dlg || typeof dlg.showModal !== "function") { // very old browsers
+      if (window.confirm("Remove " + name + " from your apps?")) removeApp(key);
+      return;
+    }
+    pendingDel = key;
+    $("delName").textContent = name;
+    dlg.returnValue = "";
+    dlg.showModal();
+    $("delCancel").focus();
+  }
+  if (dlg) dlg.addEventListener("close", () => { if (dlg.returnValue === "remove" && pendingDel) removeApp(pendingDel); pendingDel = null; });
+  if (dlg) dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close("cancel"); }); // click on the backdrop
+
+  function removeApp(key) {
+    const r = results.find(x => keyOf(x) === key);
+    if (!r) return;
+    results = results.filter(x => x !== r);
+    // also drop it from the inputs, so the next "Check apps" doesn't bring it back
+    const q = L.normalize(r.query);
+    $("paste").value = $("paste").value.split("\n").filter(l => L.normalize(l.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, "")) !== q).join("\n");
+    if (r.app) { picked = picked.filter(p => p.trackId !== r.app.trackId); renderPicked(); }
+    store.set("results", results);
+    const name = r.app ? r.app.trackName : r.query;
+    $("runStatus").textContent = "Removed " + name + " from your apps.";
+    if (filter && !results.some(x => filter.split(",").includes(statusOf(x).status))) filter = null;
+    render();
+  }
+
   $("cards").addEventListener("click", async e => {
+    const del = e.target.closest("[data-del]");
+    if (del) { askRemove(del.dataset.del); return; }
     const m = e.target.closest("[data-mark]"), u = e.target.closest("[data-undo]"), alt = e.target.closest("[data-alt]");
     if (m) { const r = results.find(x => x.app && x.app.trackId === +m.dataset.id);
       overrides[m.dataset.id] = { status: m.dataset.mark, name: r ? r.app.trackName : "", at: new Date().toISOString().slice(0, 10) }; store.set("overrides", overrides); render(); }
